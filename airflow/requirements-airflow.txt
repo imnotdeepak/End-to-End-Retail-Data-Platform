@@ -1,0 +1,3 @@
+# Runtime dependency used by dags/orchestrate.py.
+# dbt-databricks installs a compatible dbt-core transitively.
+dbt-databricks==1.12.4

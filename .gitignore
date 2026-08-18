@@ -1,0 +1,28 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.log
+.pytest_cache/
+
+# Local secrets and environment configuration
+.env
+**/.env
+!.env.example
+!**/.env.example
+
+# Airflow runtime files
+airflow/logs/
+airflow/config/airflow.cfg
+
+# dbt-generated files
+**/target/
+**/dbt_packages/
+**/logs/
+**/.user.yml
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
