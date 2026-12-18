@@ -1,0 +1,11 @@
+version: 2
+
+models:
+  - name: fact_orders
+    description: >
+      One row per order line. total_amount is the order-level total repeated on
+      every line of the order; sum line_amount for revenue.
+    columns:
+      - name: order_item_id
+        data_tests:
+          - unique

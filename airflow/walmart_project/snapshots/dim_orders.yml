@@ -8,3 +8,9 @@ snapshots:
       strategy: timestamp
       updated_at: order_updated_timestamp
       dbt_valid_to_current: "to_date('9999-12-31')" # Specifies that current records should have `dbt_valid_to` set to `'9999-12-31'` instead of `NULL`.
+    columns:
+      - name: order_id
+        data_tests:
+          - unique:
+              config:
+                where: "dbt_valid_to = to_date('9999-12-31')" # only one current version per order

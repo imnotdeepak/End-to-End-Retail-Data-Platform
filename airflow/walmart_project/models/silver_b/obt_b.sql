@@ -66,24 +66,6 @@
         "join_condition": "oi.product_id = p.product_id"
     },
 
-
-    {
-        "table": ref('employees'),
-        "columns":"""        e.employee_id,
-                                e.first_name AS employee_first_name,
-                                e.last_name AS employee_last_name,
-                                e.email AS employee_email,
-                                e.job_title,
-                                e.salary,
-                                e.created_timestamp AS employee_created_timestamp,
-                                e.updated_timestamp AS employee_updated_timestamp,
-                                e.is_active AS employee_is_active,
-                                e.processed_at AS employee_processed_at
-                    """,
-        "alias": "e",
-        "join_condition": "o.store_id = e.store_id"
-    },
-
     {
         "table": ref('stores_t'),
         "columns":"""        s.store_name,

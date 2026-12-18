@@ -1,0 +1,9 @@
+version: 2
+
+models:
+  - name: obt_b
+    description: "One row per order line (order_item_id)."
+    columns:
+      - name: order_item_id
+        data_tests:
+          - unique

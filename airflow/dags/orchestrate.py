@@ -120,6 +120,12 @@ def orchestrate():
         bash_command="dbt run --select path:models/gold/fact --profiles-dir .",
     )
 
+    gold_tests = BashOperator(
+        task_id="gold_tests",
+        cwd="/opt/airflow/walmart_project",
+        bash_command="dbt test --select path:models/gold path:snapshots --profiles-dir .",
+    )
+
     (
         ingest_cdc()
         >> source_freshness()
@@ -130,6 +136,7 @@ def orchestrate():
         >> gold_ephemeral
         >> gold_dimensions
         >> gold_facts
+        >> gold_tests
     )
 
 

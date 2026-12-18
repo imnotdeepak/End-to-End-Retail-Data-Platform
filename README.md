@@ -4,20 +4,22 @@ An end-to-end data engineering project that orchestrates Walmart-style retail da
 
 ## Problem statement
 
-Retail source data arrives in a Databricks Bronze layer and must be incrementally transformed into reliable analytical datasets. The project builds technical and business Silver models, validates data quality and freshness, and publishes Gold facts and slowly changing dimensions.
+Retail source data in PostgreSQL is ingested into a Databricks Bronze layer and must be incrementally transformed into reliable analytical datasets. The project builds technical and business Silver models, validates data quality and freshness, and publishes Gold facts and slowly changing dimensions.
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    A[Retail source data] --> B[Databricks Bronze]
-    B -->|CDC ingestion job| C[dbt Silver technical]
+    A[PostgreSQL source on Neon] -->|Databricks ingestion job| B[Databricks Bronze]
+    B --> C[dbt Silver technical]
     C --> D[Technical data-quality tests]
     D --> E[dbt Silver business / OBT]
     E --> F[Business data-quality tests]
     F --> G[Gold ephemeral models]
     G --> H[SCD Type 2 dimensions]
     G --> I[Fact orders]
+    H --> L[Gold data-quality tests]
+    I --> L
     J[Apache Airflow] -. orchestrates .-> B
     J -. orchestrates .-> C
     J -. orchestrates .-> H
@@ -33,7 +35,7 @@ The Airflow DAG coordinates ingestion, freshness validation, layered dbt transfo
 
 ![Airflow DAG dependency graph](screenshots/airflow-dag-graph.png)
 
-The complete manual run finished successfully, with all nine task instances passing.
+A complete manual run finished successfully. This screenshot predates the `gold_tests` task, so it shows nine task instances; the current DAG has ten.
 
 ![Successful Airflow task instances](screenshots/airflow-tasks-run.png)
 
@@ -77,12 +79,13 @@ The `orchestrate` DAG runs these quality-gated stages:
 5. Compile Gold ephemeral transformations.
 6. Build snapshot-backed dimensions with historical tracking.
 7. Build the Gold fact table.
+8. Test the Gold fact table and dimensions.
 
 The DAG includes retry delays, task execution timeouts, a bounded Databricks polling loop, and task-level logs in the Airflow UI. Scheduling is manual by default so local setup does not launch cloud jobs unexpectedly.
 
 ## Sample dataset
 
-The `walmart_dataset/` directory contains synthetically generated upstream retail data represented by the pipeline. These CSV files are included for reference and reproducibility; Airflow does **not** read or mount them. The active DAG triggers the configured Databricks CDC job, and dbt reads the resulting tables from the Databricks Bronze schema.
+The `walmart_dataset/` directory contains synthetically generated upstream retail data. Airflow does **not** read or mount these CSV files. They are loaded into the PostgreSQL source database, which the Databricks ingestion job reads into the Bronze schema; dbt then reads from Bronze.
 
 | File | Rows |
 | --- | ---: |
@@ -93,15 +96,34 @@ The `walmart_dataset/` directory contains synthetically generated upstream retai
 | `products.csv` | 500 |
 | `stores.csv` | 25 |
 
-The optional `walmart_dataset/load_data.py` helper loads the CSVs into an upstream PostgreSQL `raw` schema when `WALMART_DB_CONN` is configured. Install its dependency with `pip install -r walmart_dataset/requirements.txt`, then apply `walmart_dataset/ddl/walmart_schema.sql` before running the loader. It is separate from the Airflow workflow and is not required to run the DAG.
+### Source database
+
+The source is a PostgreSQL database hosted on [Neon](https://neon.tech). The ingestion pipeline reads `tsdb.raw.<table>`, so the database must be named `tsdb` and the tables must live in the `raw` schema. It uses Databricks' query-based PostgreSQL connector, which picks up new and changed rows by `updated_timestamp`; logical replication is not required.
+
+To build or rebuild the source:
+
+1. Create a PostgreSQL database named `tsdb` that Databricks can reach over SSL.
+2. Apply `walmart_dataset/ddl/walmart_schema.sql`.
+3. Load the CSVs:
+
+   ```powershell
+   pip install -r walmart_dataset/requirements.txt
+   $env:WALMART_DB_CONN = "postgresql://USER:PASSWORD@HOST:5432/tsdb?sslmode=require"
+   python walmart_dataset/load_data.py
+   ```
+
+4. Point the Databricks Unity Catalog connection `walmart_db` at the database's host, port, user, and password. The connection holds these credentials; they are not stored in this repository.
 
 ## Data model and quality
 
 - Incremental Silver models use unique keys and `updated_timestamp` watermarks.
 - dbt `source()` and `ref()` calls provide lineage and dependency resolution.
-- Source freshness warns after 12 hours and errors after 24 hours.
-- Schema tests cover important `not_null` and `unique` constraints.
-- A custom singular test validates required OBT identifiers.
+- Source freshness warns after 12 hours. It is warn-only because the sample dataset is static.
+- The business OBT and `fact_orders` have one row per order line (`order_item_id`). `total_amount` is the order-level total repeated on each line, so sum `line_amount` for revenue.
+- Orders do not record an employee, so the employee dimension is built directly from the employee model rather than joined onto order lines.
+- Uniqueness tests on `obt_b`, `fact_orders`, and the current rows of `dim_orders` fail the pipeline if order lines or orders are duplicated.
+- Schema tests cover important `not_null` and `unique` constraints in the Silver layer.
+- A warn-only singular test flags missing OBT identifiers.
 - Gold snapshots retain timestamp-based dimension history.
 
 ## Repository layout
@@ -129,6 +151,7 @@ Prerequisites:
 
 - Docker Desktop with Docker Compose
 - A Databricks workspace, SQL warehouse, and ingestion job
+- A PostgreSQL source database loaded as described in [Source database](#source-database)
 
 Create the local environment file:
 
@@ -166,4 +189,3 @@ To enable automatic runs, set `AIRFLOW_DAG_SCHEDULE` in `airflow/.env` to a cron
 - Store Airflow logs remotely for multi-host deployments.
 - Add alerting for failed runs and freshness SLA violations.
 - Add CI checks for DAG imports, `dbt parse`, and SQL quality.
-- Add screenshots of the Airflow graph, dbt lineage, and resulting Databricks schemas.
