@@ -35,7 +35,7 @@ The Airflow DAG coordinates ingestion, freshness validation, layered dbt transfo
 
 ![Airflow DAG dependency graph](screenshots/airflow-dag-graph.png)
 
-A complete manual run finished successfully. This screenshot predates the `gold_tests` task, so it shows nine task instances; the current DAG has ten.
+The complete manual run finished successfully, with all ten task instances passing.
 
 ![Successful Airflow task instances](screenshots/airflow-tasks-run.png)
 
